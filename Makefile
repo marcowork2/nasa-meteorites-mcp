@@ -2,7 +2,7 @@ BINARY       := nasa-meteorites-mcp
 MIN_COVERAGE := 95.0
 FUZZTIME     ?= 20s
 
-.PHONY: all check build install lint test cover fuzz vuln smoke clean
+.PHONY: all check build install lint test cover fuzz vuln smoke image clean
 all: check build
 
 check: lint cover vuln ## everything a pull request must pass, except fuzzing
@@ -32,6 +32,9 @@ vuln:
 
 smoke: build ## the real binary over standard input and output
 	./scripts/smoke.sh ./bin/$(BINARY)
+
+image:
+	docker build -t $(BINARY) .
 
 clean:
 	rm -rf bin dist coverage.out
