@@ -162,6 +162,7 @@ func New(version string, s Sources) *mcp.Server {
 	addTool(srv, "fireball_search", "List fireballs that US government sensors detected, from the live NASA/JPL API.", h.fireball)
 	addTool(srv, "asteroid_approaches", "List asteroids and comets that pass close to the Earth, from the live NASA/JPL API.", h.approaches)
 	addTool(srv, "impact_risk", "List the objects with the highest impact risk, or look up one object, from the live NASA/JPL Sentry list.", h.risks)
+	addPrompts(srv)
 	return srv
 }
 
