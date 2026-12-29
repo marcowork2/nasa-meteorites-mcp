@@ -32,6 +32,16 @@ source: TidyTuesday mirror of the NASA dataset (June 2019)
 All tools are read-only. They answer in compact text, or in JSON with
 `format: "json"`.
 
+### Ready-made questions
+
+Clients that support MCP prompts offer these in their menu:
+
+| Prompt | Question |
+| --- | --- |
+| `meteorites-near` | Which meteorites came down near a place? |
+| `sky-this-month` | What passes the Earth soon, and is it dangerous? |
+| `meteorite-report` | What does the data say about one meteorite? |
+
 ## Install
 
 With Go:
