@@ -1,0 +1,122 @@
+// Command nasa-meteorites-mcp is an MCP server with NASA data about
+// meteorites and fireballs. It can also export the whole dataset.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime/debug"
+	"syscall"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/marcowork2/nasa-meteorites-mcp/internal/dataset"
+	"github.com/marcowork2/nasa-meteorites-mcp/internal/fetch"
+	"github.com/marcowork2/nasa-meteorites-mcp/internal/fireball"
+	"github.com/marcowork2/nasa-meteorites-mcp/internal/server"
+)
+
+// version is set by the release build.
+var version = ""
+
+const cacheMaxAge = 7 * 24 * time.Hour
+
+const usage = `usage: nasa-meteorites-mcp [command]
+
+Without a command it speaks MCP over standard input and output.
+
+commands:
+  export    write all meteorites as JSON lines to standard output
+  version   print the version`
+
+func buildVersion() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
+	}
+	return "dev"
+}
+
+func cacheDir(getenv func(string) string) string {
+	if dir := getenv("METEORITES_CACHE_DIR"); dir != "" {
+		return dir
+	}
+	base, err := os.UserCacheDir()
+	if err != nil {
+		return "" // no home folder, for example in a container: no disk cache
+	}
+	return filepath.Join(base, server.Name)
+}
+
+type app struct {
+	store     server.Meteorites
+	fireballs server.Fireballs
+	stdout    io.Writer
+	transport mcp.Transport
+}
+
+func newApp() *app {
+	client := fetch.New(server.Name + "/" + buildVersion())
+	return &app{
+		store: &dataset.Store{
+			Sources: dataset.DefaultSources,
+			Getter:  client,
+			Dir:     cacheDir(os.Getenv),
+			MaxAge:  cacheMaxAge,
+			Now:     time.Now,
+		},
+		fireballs: &fireball.Client{Getter: client, BaseURL: fireball.DefaultURL},
+		stdout:    os.Stdout,
+		transport: &mcp.StdioTransport{},
+	}
+}
+
+func (a *app) run(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return server.New(buildVersion(), a.store, a.fireballs).Run(ctx, a.transport)
+	}
+	if len(args) == 1 {
+		switch args[0] {
+		case "export":
+			return a.export(ctx)
+		case "version", "--version":
+			_, err := fmt.Fprintln(a.stdout, server.Name, buildVersion())
+			return err
+		}
+	}
+	return errors.New(usage)
+}
+
+func (a *app) export(ctx context.Context) error {
+	ds, err := a.store.Load(ctx)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(a.stdout)
+	for m := range ds.All() {
+		if err := enc.Encode(m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := newApp().run(ctx, os.Args[1:])
+	interrupted := ctx.Err() != nil
+	stop()
+	if err != nil && !interrupted {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
