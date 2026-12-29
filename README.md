@@ -27,6 +27,7 @@ source: TidyTuesday mirror of the NASA dataset (June 2019)
 | `meteorite_stats` | Counts, total mass and the largest one per class, fall, year, decade or century |
 | `fireball_search` | Fireballs from the live [NASA/JPL Fireball API](https://ssd-api.jpl.nasa.gov/doc/fireball.html) |
 | `asteroid_approaches` | Asteroids and comets that pass the Earth, past and future, from the live [close-approach API](https://ssd-api.jpl.nasa.gov/doc/cad.html) |
+| `impact_risk` | Objects for which NASA cannot rule out an impact yet, with the probability, from the live [Sentry list](https://cneos.jpl.nasa.gov/sentry/) |
 
 All tools are read-only. They answer in compact text, or in JSON with
 `format: "json"`.
