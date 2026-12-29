@@ -58,7 +58,13 @@ To get all the data at once, without an assistant:
 
 ```bash
 nasa-meteorites-mcp export > meteorites.jsonl
+nasa-meteorites-mcp export geojson > meteorites.geojson   # for QGIS or a web map
+nasa-meteorites-mcp export csv > meteorites.csv           # for a spreadsheet
 ```
+
+Every export has all rows. In GeoJSON a meteorite without a usable position has
+no geometry, as [RFC 7946](https://www.rfc-editor.org/rfc/rfc7946#section-3.2)
+describes.
 
 ## Where the data comes from
 
@@ -96,6 +102,7 @@ internal/server           MCP tools, text and JSON output
 internal/dataset          sources, checksum, disk cache
 internal/meteorite        model, CSV parser, search, statistics (no I/O)
 internal/fireball         NASA/JPL client
+internal/export           JSON lines, GeoJSON and CSV
 internal/fetch            HTTP with size limit and bounded retry
 ```
 
