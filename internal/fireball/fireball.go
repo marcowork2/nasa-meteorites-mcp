@@ -4,21 +4,21 @@ package fireball
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
 	"time"
 
-	"github.com/marcowork2/nasa-meteorites-mcp/internal/fetch"
+	"github.com/marcowork2/nasa-meteorites-mcp/internal/jpl"
 )
 
 // DefaultURL is the public address of the API.
 const DefaultURL = "https://ssd-api.jpl.nasa.gov/fireball.api"
 
-// apiVersion is the version that this client was written for.
-const apiVersion = "1.2"
+func api(baseURL string) jpl.API {
+	return jpl.API{Name: "Fireball", URL: baseURL, Version: "1.2"}
+}
 
 // Limits of one answer.
 const (
@@ -55,9 +55,7 @@ type Query struct {
 
 // Client calls the API.
 type Client struct {
-	Getter interface {
-		Get(ctx context.Context, url string) ([]byte, error)
-	}
+	Getter  jpl.Getter
 	BaseURL string
 }
 
@@ -108,51 +106,16 @@ func (c *Client) Search(ctx context.Context, q Query) ([]Fireball, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, err := c.Getter.Get(ctx, c.BaseURL+"?"+v.Encode())
+	var table jpl.Table
+	if err := api(c.BaseURL).Get(ctx, c.Getter, v, &table); err != nil {
+		return nil, err
+	}
+	rows, err := table.Rows()
 	if err != nil {
-		return nil, fmt.Errorf("NASA/JPL Fireball API: %w", explain(err))
+		return nil, fmt.Errorf("the Fireball API: %w", err)
 	}
-	return parse(body)
-}
-
-// explain adds the message that the API sends with a refused request.
-func explain(err error) error {
-	var status *fetch.StatusError
-	if !errors.As(err, &status) {
-		return err
-	}
-	var body struct {
-		Message string `json:"message"`
-	}
-	if json.Unmarshal(status.Body, &body) != nil || body.Message == "" {
-		return err
-	}
-	return fmt.Errorf("%w: %s", err, body.Message)
-}
-
-func parse(body []byte) ([]Fireball, error) {
-	var resp struct {
-		Signature struct {
-			Version string `json:"version"`
-		} `json:"signature"`
-		Fields []string    `json:"fields"`
-		Data   [][]*string `json:"data"`
-	}
-	if err := json.Unmarshal(body, &resp); err != nil {
-		return nil, fmt.Errorf("the Fireball API sent unreadable JSON: %w", err)
-	}
-	if resp.Signature.Version != apiVersion {
-		return nil, fmt.Errorf("the Fireball API has version %q, this client knows %q", resp.Signature.Version, apiVersion)
-	}
-	out := make([]Fireball, 0, len(resp.Data))
-	for i, values := range resp.Data {
-		if len(values) != len(resp.Fields) {
-			return nil, fmt.Errorf("fireball %d has %d values for %d fields", i, len(values), len(resp.Fields))
-		}
-		row := make(map[string]*string, len(values))
-		for j, name := range resp.Fields {
-			row[name] = values[j]
-		}
+	out := make([]Fireball, 0, len(rows))
+	for i, row := range rows {
 		f, err := fromRow(row)
 		if err != nil {
 			return nil, fmt.Errorf("fireball %d: %w", i, err)
@@ -162,33 +125,29 @@ func parse(body []byte) ([]Fireball, error) {
 	return out, nil
 }
 
-func fromRow(row map[string]*string) (Fireball, error) {
-	var f Fireball
-	if row["date"] == nil {
+func fromRow(row jpl.Row) (Fireball, error) {
+	f := Fireball{Date: row.Text("date")}
+	if f.Date == "" {
 		return f, errors.New("the date is missing")
 	}
-	f.Date = *row["date"]
 	for name, dst := range map[string]**float64{
 		"energy": &f.RadiatedE10J, "impact-e": &f.ImpactKt,
 		"lat": &f.Lat, "lon": &f.Lon, "alt": &f.AltitudeKm, "vel": &f.VelocityKms,
 	} {
-		if row[name] == nil {
-			continue
-		}
-		v, err := strconv.ParseFloat(*row[name], 64)
+		v, err := row.Number(name)
 		if err != nil {
-			return f, fmt.Errorf("%s: %w", name, err)
+			return f, err
 		}
-		*dst = &v
+		*dst = v
 	}
 	// The API gives positive numbers with a compass direction next to them.
-	negate(f.Lat, row["lat-dir"], "S")
-	negate(f.Lon, row["lon-dir"], "W")
+	negate(f.Lat, row.Text("lat-dir") == "S")
+	negate(f.Lon, row.Text("lon-dir") == "W")
 	return f, nil
 }
 
-func negate(v *float64, dir *string, negative string) {
-	if v != nil && dir != nil && *dir == negative {
+func negate(v *float64, negative bool) {
+	if v != nil && negative {
 		*v = -*v
 	}
 }
