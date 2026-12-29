@@ -35,6 +35,7 @@ const (
 type Client struct {
 	Getter      jpl.Getter
 	ApproachURL string
+	RiskURL     string
 	Now         func() time.Time
 }
 
