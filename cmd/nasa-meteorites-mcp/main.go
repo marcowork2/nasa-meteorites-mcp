@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/dataset"
+	"github.com/marcowork2/nasa-meteorites-mcp/internal/export"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/fetch"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/fireball"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/server"
@@ -33,8 +33,9 @@ const usage = `usage: nasa-meteorites-mcp [command]
 Without a command it speaks MCP over standard input and output.
 
 commands:
-  export    write all meteorites as JSON lines to standard output
-  version   print the version`
+  export [format]   write all meteorites to standard output, as jsonl (default),
+                    geojson or csv
+  version           print the version`
 
 func buildVersion() string {
 	if version != "" {
@@ -84,30 +85,24 @@ func (a *app) run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return server.New(buildVersion(), a.store, a.fireballs).Run(ctx, a.transport)
 	}
-	if len(args) == 1 {
-		switch args[0] {
-		case "export":
-			return a.export(ctx)
-		case "version", "--version":
-			_, err := fmt.Fprintln(a.stdout, server.Name, buildVersion())
-			return err
-		}
+	switch {
+	case args[0] == "export" && len(args) == 1:
+		return a.export(ctx, "jsonl")
+	case args[0] == "export" && len(args) == 2:
+		return a.export(ctx, args[1])
+	case len(args) == 1 && (args[0] == "version" || args[0] == "--version"):
+		_, err := fmt.Fprintln(a.stdout, server.Name, buildVersion())
+		return err
 	}
 	return errors.New(usage)
 }
 
-func (a *app) export(ctx context.Context) error {
+func (a *app) export(ctx context.Context, format string) error {
 	ds, err := a.store.Load(ctx)
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(a.stdout)
-	for m := range ds.All() {
-		if err := enc.Encode(m); err != nil {
-			return err
-		}
-	}
-	return nil
+	return export.Write(a.stdout, format, ds.All())
 }
 
 func main() {
