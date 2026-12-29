@@ -61,6 +61,11 @@ func (f fakeAsteroids) Approaches(_ context.Context, q asteroid.ApproachQuery) (
 	}, 3, f.err
 }
 
+func (f fakeAsteroids) Risks(context.Context, asteroid.RiskQuery) ([]asteroid.Risk, int, error) {
+	size := 1.3
+	return []asteroid.Risk{{Name: "29075 (1950 DA)", Probability: 3.307e-4, Palermo: -0.99, Years: "2880-2880", Dates: 1, DiameterKm: &size}}, 7, f.err
+}
+
 // connect starts the server and a real MCP client in memory.
 func connect(t *testing.T, m Meteorites, f Fireballs) *mcp.ClientSession {
 	t.Helper()
@@ -113,7 +118,7 @@ func TestToolsAreDescribedAndReadOnly(t *testing.T) {
 			t.Errorf("the instructions do not mention %s", tool.Name)
 		}
 	}
-	if want := "asteroid_approaches fireball_search meteorite_get meteorite_search meteorite_stats"; strings.Join(got, " ") != want {
+	if want := "asteroid_approaches fireball_search impact_risk meteorite_get meteorite_search meteorite_stats"; strings.Join(got, " ") != want {
 		t.Errorf("tools = %v, want %s", got, want)
 	}
 }
@@ -182,6 +187,12 @@ name | closest (TDB) | distance km | distances to the Moon | speed km/s | diamet
 99942 Apophis (2004 MN4) | 2029-Apr-13 21:46 | 38011 | 0.10 | 7.4 | 340 m | 19.09
 (2026 YW2) | 2026-12-29 | 6000000 | 15.60 | 14.0 | ? | ?
 source: NASA/JPL SBDB Close Approach Data API`},
+		"risk": {"impact_risk", map[string]any{},
+			`7 objects, showing 1 with the highest risk
+name | chance of impact | years | diameter | Palermo scale | Torino scale
+29075 (1950 DA) | 1 in 3024 | 2880-2880 | 1.3 km | -0.99 | ?
+Palermo below -2 needs no attention, 0 equals the normal background risk. Torino runs from 0 (no hazard) to 10.
+source: NASA/JPL Sentry API`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, isError := call(t, cs, tt.tool, tt.args)
@@ -203,6 +214,7 @@ func TestToolsAnswerInJSON(t *testing.T) {
 		"meteorite_stats":     {map[string]any{}, []string{"group_by", "total", "groups", "other_groups", "dataset"}},
 		"fireball_search":     {map[string]any{}, []string{"fireballs"}},
 		"asteroid_approaches": {map[string]any{}, []string{"total", "approaches"}},
+		"impact_risk":         {map[string]any{}, []string{"total", "risks"}},
 	} {
 		t.Run(tool, func(t *testing.T) {
 			tt.args["format"] = "JSON"
@@ -259,7 +271,7 @@ func TestToolsReportUnavailableSources(t *testing.T) {
 	cs := connectAll(t, Sources{fakeMeteorites{err: down}, &fakeFireballs{err: down}, fakeAsteroids{err: down}})
 	for tool, args := range map[string]map[string]any{
 		"meteorite_search": {}, "meteorite_get": {"id": 1}, "meteorite_stats": {}, "fireball_search": {},
-		"asteroid_approaches": {},
+		"asteroid_approaches": {}, "impact_risk": {},
 	} {
 		if text, isError := call(t, cs, tool, args); !isError || !strings.Contains(text, down.Error()) {
 			t.Errorf("%s: error %v, %q", tool, isError, text)

@@ -9,7 +9,7 @@ out=$( {
   echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"meteorite_get","arguments":{}}}'
   sleep 3
 } | "$@")
-for want in '"name":"nasa-meteorites-mcp"' meteorite_search meteorite_get meteorite_stats fireball_search asteroid_approaches 'give either id or name'; do
+for want in '"name":"nasa-meteorites-mcp"' meteorite_search meteorite_get meteorite_stats fireball_search asteroid_approaches impact_risk 'give either id or name'; do
   case $out in
     *"$want"*) echo "ok: $want" ;;
     *) echo "missing: $want" >&2; echo "$out" >&2; exit 1 ;;

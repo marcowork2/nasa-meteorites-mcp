@@ -21,7 +21,7 @@ func TestLive(t *testing.T) {
 	cs := connectAll(t, Sources{
 		Meteorites: store,
 		Fireballs:  &fireball.Client{Getter: client, BaseURL: fireball.DefaultURL},
-		Asteroids:  &asteroid.Client{Getter: client, ApproachURL: asteroid.ApproachURL, Now: time.Now},
+		Asteroids:  &asteroid.Client{Getter: client, ApproachURL: asteroid.ApproachURL, RiskURL: asteroid.RiskURL, Now: time.Now},
 	})
 
 	ds, err := store.Load(t.Context())
@@ -45,6 +45,8 @@ func TestLive(t *testing.T) {
 		{"fireball_search", map[string]any{"date_from": "2013-02-15", "date_to": "2013-02-16"}, "54.8, 61.1"},
 		{"fireball_search", map[string]any{"sort": "energy", "limit": 1}, "2013-02-15"},
 		{"asteroid_approaches", map[string]any{"date_from": "2029-04-13", "date_to": "2029-04-13", "max_lunar_distances": 1}, "Apophis"},
+		{"impact_risk", map[string]any{"limit": 5}, "1 in "},
+		{"impact_risk", map[string]any{"object": "29075"}, "1950 DA"},
 	} {
 		if text, isError := call(t, cs, tt.tool, tt.args); isError || !strings.Contains(text, tt.want) {
 			t.Errorf("%s %v: error %v, want %q in:\n%s", tt.tool, tt.args, isError, tt.want, text)
