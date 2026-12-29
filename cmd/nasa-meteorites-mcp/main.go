@@ -16,6 +16,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/marcowork2/nasa-meteorites-mcp/internal/asteroid"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/dataset"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/export"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/fetch"
@@ -61,6 +62,7 @@ func cacheDir(getenv func(string) string) string {
 type app struct {
 	store     server.Meteorites
 	fireballs server.Fireballs
+	asteroids server.Asteroids
 	stdout    io.Writer
 	transport mcp.Transport
 }
@@ -76,6 +78,7 @@ func newApp() *app {
 			Now:     time.Now,
 		},
 		fireballs: &fireball.Client{Getter: client, BaseURL: fireball.DefaultURL},
+		asteroids: &asteroid.Client{Getter: client, ApproachURL: asteroid.ApproachURL, Now: time.Now},
 		stdout:    os.Stdout,
 		transport: &mcp.StdioTransport{},
 	}
@@ -83,7 +86,9 @@ func newApp() *app {
 
 func (a *app) run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return server.New(buildVersion(), a.store, a.fireballs).Run(ctx, a.transport)
+		return server.New(buildVersion(), server.Sources{
+			Meteorites: a.store, Fireballs: a.fireballs, Asteroids: a.asteroids,
+		}).Run(ctx, a.transport)
 	}
 	switch {
 	case args[0] == "export" && len(args) == 1:
