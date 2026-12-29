@@ -149,6 +149,21 @@ func approachText(list []asteroid.Approach, total int) string {
 	return b.String()
 }
 
+func riskText(list []asteroid.Risk, total int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d objects, showing %d with the highest risk", total, len(list))
+	if len(list) > 0 {
+		b.WriteString("\nname | chance of impact | years | diameter | Palermo scale | Torino scale")
+	}
+	for _, r := range list {
+		fmt.Fprintf(&b, "\n%s | 1 in %.0f | %s | %s | %g | %s",
+			r.Name, r.OneIn(), r.Years, diameter(r.DiameterKm), r.Palermo, number(r.Torino))
+	}
+	b.WriteString("\nPalermo below -2 needs no attention, 0 equals the normal background risk. Torino runs from 0 (no hazard) to 10.")
+	b.WriteString("\nsource: NASA/JPL Sentry API")
+	return b.String()
+}
+
 func jsonText(v any) (string, error) {
 	b, err := json.Marshal(v)
 	return string(b), err

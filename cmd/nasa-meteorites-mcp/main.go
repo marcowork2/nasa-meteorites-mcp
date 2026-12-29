@@ -78,7 +78,7 @@ func newApp() *app {
 			Now:     time.Now,
 		},
 		fireballs: &fireball.Client{Getter: client, BaseURL: fireball.DefaultURL},
-		asteroids: &asteroid.Client{Getter: client, ApproachURL: asteroid.ApproachURL, Now: time.Now},
+		asteroids: &asteroid.Client{Getter: client, ApproachURL: asteroid.ApproachURL, RiskURL: asteroid.RiskURL, Now: time.Now},
 		stdout:    os.Stdout,
 		transport: &mcp.StdioTransport{},
 	}

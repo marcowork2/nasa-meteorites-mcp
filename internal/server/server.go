@@ -25,6 +25,7 @@ const instructions = `NASA data about meteorites, fireballs and asteroids.
 - meteorite_stats: counts and masses per class, fall, year, decade or century.
 - fireball_search: recent fireballs from the live NASA/JPL API.
 - asteroid_approaches: asteroids and comets that pass the Earth, in the past or the future.
+- impact_risk: objects for which NASA cannot rule out an impact yet. Always give the probability; the list exists to be complete, not to warn.
 
 "?" means that the value is unknown. A fireball is a meteor in the air; only what reaches the ground is a meteorite. The meteorite list is a snapshot, so mention its source when recency matters.`
 
@@ -126,9 +127,18 @@ type ApproachInput struct {
 	Format   string  `json:"format,omitempty" jsonschema:"text (default) or json"`
 }
 
+// RiskInput is the input of impact_risk.
+type RiskInput struct {
+	Object        string  `json:"object,omitempty" jsonschema:"number or designation of one object, for example 29075 or 2000 SG344"`
+	MinDiameterKm float64 `json:"min_diameter_km,omitempty" jsonschema:"smallest estimated diameter in km"`
+	Limit         int     `json:"limit,omitempty" jsonschema:"number of objects (default 20, max 200)"`
+	Format        string  `json:"format,omitempty" jsonschema:"text (default) or json"`
+}
+
 // Asteroids gives access to live data about asteroids.
 type Asteroids interface {
 	Approaches(ctx context.Context, q asteroid.ApproachQuery) (list []asteroid.Approach, total int, err error)
+	Risks(ctx context.Context, q asteroid.RiskQuery) (list []asteroid.Risk, total int, err error)
 }
 
 // Sources are the places where the tools get their data.
@@ -151,6 +161,7 @@ func New(version string, s Sources) *mcp.Server {
 	addTool(srv, "meteorite_stats", "Count meteorites and add up their mass per class, fall, year, decade or century.", h.stats)
 	addTool(srv, "fireball_search", "List fireballs that US government sensors detected, from the live NASA/JPL API.", h.fireball)
 	addTool(srv, "asteroid_approaches", "List asteroids and comets that pass close to the Earth, from the live NASA/JPL API.", h.approaches)
+	addTool(srv, "impact_risk", "List the objects with the highest impact risk, or look up one object, from the live NASA/JPL Sentry list.", h.risks)
 	return srv
 }
 
@@ -271,4 +282,18 @@ func (h *handlers) approaches(ctx context.Context, in ApproachInput) (string, er
 		Approaches []asteroid.Approach `json:"approaches"`
 	}{total, list}
 	return render(in.Format, out, func() string { return approachText(list, total) })
+}
+
+func (h *handlers) risks(ctx context.Context, in RiskInput) (string, error) {
+	list, total, err := h.Asteroids.Risks(ctx, asteroid.RiskQuery{
+		Object: in.Object, MinDiameterKm: in.MinDiameterKm, Limit: in.Limit,
+	})
+	if err != nil {
+		return "", err
+	}
+	out := struct {
+		Total int             `json:"total"`
+		Risks []asteroid.Risk `json:"risks"`
+	}{total, list}
+	return render(in.Format, out, func() string { return riskText(list, total) })
 }
