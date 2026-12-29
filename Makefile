@@ -2,7 +2,7 @@ BINARY       := nasa-meteorites-mcp
 MIN_COVERAGE := 95.0
 FUZZTIME     ?= 20s
 
-.PHONY: all check build install lint test cover fuzz vuln smoke image clean
+.PHONY: all check build install lint test cover fuzz vuln test-live smoke image clean
 all: check build
 
 check: lint cover vuln ## everything a pull request must pass, except fuzzing
@@ -29,6 +29,9 @@ fuzz:
 
 vuln:
 	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+test-live: ## the tools against the real NASA services
+	go test -tags live -run TestLive -count=1 -v ./internal/server
 
 smoke: build ## the real binary over standard input and output
 	./scripts/smoke.sh ./bin/$(BINARY)
