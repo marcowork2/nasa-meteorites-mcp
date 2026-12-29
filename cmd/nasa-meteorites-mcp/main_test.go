@@ -38,6 +38,17 @@ func TestExportWritesOneLinePerMeteorite(t *testing.T) {
 	}
 }
 
+func TestExportAcceptsAFormat(t *testing.T) {
+	var out bytes.Buffer
+	a := &app{store: fakeStore{}, stdout: &out}
+	if err := a.run(t.Context(), []string{"export", "geojson"}); err != nil || !strings.Contains(out.String(), "FeatureCollection") {
+		t.Errorf("%v, got %s", err, out.String())
+	}
+	if err := a.run(t.Context(), []string{"export", "xml"}); err == nil || !strings.Contains(err.Error(), "geojson") {
+		t.Errorf("xml: err = %v, want the formats", err)
+	}
+}
+
 func TestExportReportsFailures(t *testing.T) {
 	down := errors.New("down")
 	if err := (&app{store: fakeStore{err: down}}).run(t.Context(), []string{"export"}); !errors.Is(err, down) {
@@ -54,7 +65,7 @@ func TestVersionAndUsage(t *testing.T) {
 	if err := a.run(t.Context(), []string{"version"}); err != nil || !strings.HasPrefix(out.String(), "nasa-meteorites-mcp ") {
 		t.Errorf("version: %q, %v", out.String(), err)
 	}
-	for _, args := range [][]string{{"help"}, {"export", "x"}} {
+	for _, args := range [][]string{{"help"}, {"export", "csv", "x"}, {"version", "x"}} {
 		if err := a.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "usage") {
 			t.Errorf("%v: err = %v, want the usage", args, err)
 		}
