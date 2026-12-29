@@ -26,6 +26,7 @@ source: TidyTuesday mirror of the NASA dataset (June 2019)
 | `meteorite_get` | One meteorite by id or exact name, with notes about unusable values |
 | `meteorite_stats` | Counts, total mass and the largest one per class, fall, year, decade or century |
 | `fireball_search` | Fireballs from the live [NASA/JPL Fireball API](https://ssd-api.jpl.nasa.gov/doc/fireball.html) |
+| `asteroid_approaches` | Asteroids and comets that pass the Earth, past and future, from the live [close-approach API](https://ssd-api.jpl.nasa.gov/doc/cad.html) |
 
 All tools are read-only. They answer in compact text, or in JSON with
 `format: "json"`.
@@ -101,7 +102,9 @@ cmd/nasa-meteorites-mcp   command line, wiring
 internal/server           MCP tools, text and JSON output
 internal/dataset          sources, checksum, disk cache
 internal/meteorite        model, CSV parser, search, statistics (no I/O)
-internal/fireball         NASA/JPL client
+internal/fireball         fireballs from NASA/JPL
+internal/asteroid         asteroids from NASA/JPL
+internal/jpl              what the NASA/JPL APIs have in common
 internal/export           JSON lines, GeoJSON and CSV
 internal/fetch            HTTP with size limit and bounded retry
 ```
