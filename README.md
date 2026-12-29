@@ -64,7 +64,13 @@ any client that reads an `mcpServers` block:
 }
 ```
 
-Binaries for Linux, macOS and Windows are on the releases page.
+Binaries for Linux, macOS and Windows are on the
+[releases page](https://github.com/marcowork2/nasa-meteorites-mcp/releases). This
+proves that a download was built here, from the tagged commit:
+
+```bash
+gh attestation verify nasa-meteorites-mcp_*.tar.gz -R marcowork2/nasa-meteorites-mcp
+```
 
 To get all the data at once, without an assistant:
 
