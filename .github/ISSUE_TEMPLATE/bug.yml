@@ -1,0 +1,13 @@
+name: Bug
+description: Something does not work
+labels: [bug, needs-refinement]
+body:
+  - type: textarea
+    attributes: { label: What happened, description: The tool call and its answer }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What you expected }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Version, description: "Output of nasa-meteorites-mcp version" }
+    validations: { required: true }
