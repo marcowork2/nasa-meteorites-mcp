@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/marcowork2/nasa-meteorites-mcp/internal/asteroid"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/dataset"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/fireball"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/meteorite"
@@ -50,11 +51,26 @@ func (f *fakeFireballs) Search(_ context.Context, q fireball.Query) ([]fireball.
 	return []fireball.Fireball{{Date: "2013-02-15 03:20:26", ImpactKt: &kt, Lat: &lat, Lon: &lon}}, f.err
 }
 
+type fakeAsteroids struct{ err error }
+
+func (f fakeAsteroids) Approaches(_ context.Context, q asteroid.ApproachQuery) ([]asteroid.Approach, int, error) {
+	size, h := 0.34, 19.09
+	return []asteroid.Approach{
+		{Name: "99942 Apophis (2004 MN4)", Date: "2029-Apr-13 21:46", DistanceKm: 38011.4, DistanceLunar: 0.0989, SpeedKms: 7.42, Magnitude: &h, DiameterKm: &size},
+		{Name: "(2026 YW2)", Date: q.DateFrom, DistanceKm: 6e6, DistanceLunar: 15.6, SpeedKms: 14},
+	}, 3, f.err
+}
+
 // connect starts the server and a real MCP client in memory.
 func connect(t *testing.T, m Meteorites, f Fireballs) *mcp.ClientSession {
 	t.Helper()
+	return connectAll(t, Sources{Meteorites: m, Fireballs: f, Asteroids: fakeAsteroids{}})
+}
+
+func connectAll(t *testing.T, s Sources) *mcp.ClientSession {
+	t.Helper()
 	clientSide, serverSide := mcp.NewInMemoryTransports()
-	ss, err := New("test", m, f).Connect(t.Context(), serverSide, nil)
+	ss, err := New("test", s).Connect(t.Context(), serverSide, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +113,7 @@ func TestToolsAreDescribedAndReadOnly(t *testing.T) {
 			t.Errorf("the instructions do not mention %s", tool.Name)
 		}
 	}
-	if want := "fireball_search meteorite_get meteorite_search meteorite_stats"; strings.Join(got, " ") != want {
+	if want := "asteroid_approaches fireball_search meteorite_get meteorite_search meteorite_stats"; strings.Join(got, " ") != want {
 		t.Errorf("tools = %v, want %s", got, want)
 	}
 }
@@ -160,6 +176,12 @@ source: test data`},
 date (UTC) | impact energy kt | lat, lon | altitude km | speed km/s
 2013-02-15 03:20:26 | 441 | 54.8, 61.1 | ? | ?
 source: NASA/JPL CNEOS Fireball Data API`},
+		"approaches": {"asteroid_approaches", map[string]any{"date_from": "2026-12-29"},
+			`3 passages, showing 2; raise limit or narrow the dates for the rest
+name | closest (TDB) | distance km | distances to the Moon | speed km/s | diameter | magnitude H
+99942 Apophis (2004 MN4) | 2029-Apr-13 21:46 | 38011 | 0.10 | 7.4 | 340 m | 19.09
+(2026 YW2) | 2026-12-29 | 6000000 | 15.60 | 14.0 | ? | ?
+source: NASA/JPL SBDB Close Approach Data API`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, isError := call(t, cs, tt.tool, tt.args)
@@ -176,10 +198,11 @@ func TestToolsAnswerInJSON(t *testing.T) {
 		args map[string]any
 		keys []string
 	}{
-		"meteorite_search": {map[string]any{"limit": 1}, []string{"total", "offset", "next_offset", "hits", "dataset"}},
-		"meteorite_get":    {map[string]any{"id": 9001}, []string{"id", "name", "mass_g", "notes", "dataset"}},
-		"meteorite_stats":  {map[string]any{}, []string{"group_by", "total", "groups", "other_groups", "dataset"}},
-		"fireball_search":  {map[string]any{}, []string{"fireballs"}},
+		"meteorite_search":    {map[string]any{"limit": 1}, []string{"total", "offset", "next_offset", "hits", "dataset"}},
+		"meteorite_get":       {map[string]any{"id": 9001}, []string{"id", "name", "mass_g", "notes", "dataset"}},
+		"meteorite_stats":     {map[string]any{}, []string{"group_by", "total", "groups", "other_groups", "dataset"}},
+		"fireball_search":     {map[string]any{}, []string{"fireballs"}},
+		"asteroid_approaches": {map[string]any{}, []string{"total", "approaches"}},
 	} {
 		t.Run(tool, func(t *testing.T) {
 			tt.args["format"] = "JSON"
@@ -233,9 +256,10 @@ func TestToolsExplainBadInput(t *testing.T) {
 
 func TestToolsReportUnavailableSources(t *testing.T) {
 	down := errors.New("the source is down")
-	cs := connect(t, fakeMeteorites{err: down}, &fakeFireballs{err: down})
+	cs := connectAll(t, Sources{fakeMeteorites{err: down}, &fakeFireballs{err: down}, fakeAsteroids{err: down}})
 	for tool, args := range map[string]map[string]any{
 		"meteorite_search": {}, "meteorite_get": {"id": 1}, "meteorite_stats": {}, "fireball_search": {},
+		"asteroid_approaches": {},
 	} {
 		if text, isError := call(t, cs, tool, args); !isError || !strings.Contains(text, down.Error()) {
 			t.Errorf("%s: error %v, %q", tool, isError, text)

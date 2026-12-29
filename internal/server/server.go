@@ -1,4 +1,4 @@
-// Package server offers the meteorite data as tools of an MCP server.
+// Package server offers the NASA data as tools of an MCP server.
 package server
 
 import (
@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/marcowork2/nasa-meteorites-mcp/internal/asteroid"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/dataset"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/fireball"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/meteorite"
@@ -17,12 +18,13 @@ import (
 // Name identifies the server to clients.
 const Name = "nasa-meteorites-mcp"
 
-const instructions = `NASA data about meteorites and fireballs.
+const instructions = `NASA data about meteorites, fireballs and asteroids.
 
 - meteorite_search: find meteorites by name, class, year, mass, or distance to a place. Follow "more: offset=" to read every result.
 - meteorite_get: one meteorite by id or exact name.
 - meteorite_stats: counts and masses per class, fall, year, decade or century.
 - fireball_search: recent fireballs from the live NASA/JPL API.
+- asteroid_approaches: asteroids and comets that pass the Earth, in the past or the future.
 
 "?" means that the value is unknown. A fireball is a meteor in the air; only what reaches the ground is a meteorite. The meteorite list is a snapshot, so mention its source when recency matters.`
 
@@ -114,14 +116,33 @@ type FireballInput struct {
 	Format          string  `json:"format,omitempty" jsonschema:"text (default) or json"`
 }
 
-type handlers struct {
-	meteorites Meteorites
-	fireballs  Fireballs
+// ApproachInput is the input of asteroid_approaches.
+type ApproachInput struct {
+	DateFrom string  `json:"date_from,omitempty" jsonschema:"first day, YYYY-MM-DD (default today)"`
+	DateTo   string  `json:"date_to,omitempty" jsonschema:"last day, YYYY-MM-DD (default 60 days after the first)"`
+	MaxLunar float64 `json:"max_lunar_distances,omitempty" jsonschema:"largest distance; 1 is the distance to the Moon (default 10, max 100)"`
+	Sort     string  `json:"sort,omitempty" jsonschema:"date (default, soonest first) or distance (closest first)"`
+	Limit    int     `json:"limit,omitempty" jsonschema:"number of passages (default 20, max 200)"`
+	Format   string  `json:"format,omitempty" jsonschema:"text (default) or json"`
 }
 
+// Asteroids gives access to live data about asteroids.
+type Asteroids interface {
+	Approaches(ctx context.Context, q asteroid.ApproachQuery) (list []asteroid.Approach, total int, err error)
+}
+
+// Sources are the places where the tools get their data.
+type Sources struct {
+	Meteorites Meteorites
+	Fireballs  Fireballs
+	Asteroids  Asteroids
+}
+
+type handlers struct{ Sources }
+
 // New builds the MCP server.
-func New(version string, m Meteorites, f Fireballs) *mcp.Server {
-	h := &handlers{meteorites: m, fireballs: f}
+func New(version string, s Sources) *mcp.Server {
+	h := &handlers{s}
 	srv := mcp.NewServer(&mcp.Implementation{Name: Name, Version: version},
 		&mcp.ServerOptions{Instructions: instructions})
 
@@ -129,6 +150,7 @@ func New(version string, m Meteorites, f Fireballs) *mcp.Server {
 	addTool(srv, "meteorite_get", "Get one meteorite by id or exact name, with notes about values that were unusable.", h.get)
 	addTool(srv, "meteorite_stats", "Count meteorites and add up their mass per class, fall, year, decade or century.", h.stats)
 	addTool(srv, "fireball_search", "List fireballs that US government sensors detected, from the live NASA/JPL API.", h.fireball)
+	addTool(srv, "asteroid_approaches", "List asteroids and comets that pass close to the Earth, from the live NASA/JPL API.", h.approaches)
 	return srv
 }
 
@@ -165,7 +187,7 @@ func (h *handlers) search(ctx context.Context, in SearchInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ds, err := h.meteorites.Load(ctx)
+	ds, err := h.Meteorites.Load(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -184,7 +206,7 @@ func (h *handlers) get(ctx context.Context, in GetInput) (string, error) {
 	if (in.ID == nil) == (in.Name == "") {
 		return "", errors.New("give either id or name")
 	}
-	ds, err := h.meteorites.Load(ctx)
+	ds, err := h.Meteorites.Load(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -206,7 +228,7 @@ func (h *handlers) get(ctx context.Context, in GetInput) (string, error) {
 }
 
 func (h *handlers) stats(ctx context.Context, in StatsInput) (string, error) {
-	ds, err := h.meteorites.Load(ctx)
+	ds, err := h.Meteorites.Load(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -224,7 +246,7 @@ func (h *handlers) stats(ctx context.Context, in StatsInput) (string, error) {
 }
 
 func (h *handlers) fireball(ctx context.Context, in FireballInput) (string, error) {
-	list, err := h.fireballs.Search(ctx, fireball.Query{
+	list, err := h.Fireballs.Search(ctx, fireball.Query{
 		DateFrom: in.DateFrom, DateTo: in.DateTo, MinImpactKt: in.MinImpactKt,
 		RequireLocation: in.RequireLocation, Sort: strings.ToLower(in.Sort), Limit: in.Limit,
 	})
@@ -235,4 +257,18 @@ func (h *handlers) fireball(ctx context.Context, in FireballInput) (string, erro
 		Fireballs []fireball.Fireball `json:"fireballs"`
 	}{list}
 	return render(in.Format, out, func() string { return fireballText(list) })
+}
+
+func (h *handlers) approaches(ctx context.Context, in ApproachInput) (string, error) {
+	list, total, err := h.Asteroids.Approaches(ctx, asteroid.ApproachQuery{
+		DateFrom: in.DateFrom, DateTo: in.DateTo, MaxLunar: in.MaxLunar, Sort: strings.ToLower(in.Sort), Limit: in.Limit,
+	})
+	if err != nil {
+		return "", err
+	}
+	out := struct {
+		Total      int                 `json:"total"`
+		Approaches []asteroid.Approach `json:"approaches"`
+	}{total, list}
+	return render(in.Format, out, func() string { return approachText(list, total) })
 }

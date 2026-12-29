@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/marcowork2/nasa-meteorites-mcp/internal/asteroid"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/dataset"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/fireball"
 	"github.com/marcowork2/nasa-meteorites-mcp/internal/meteorite"
@@ -118,6 +119,33 @@ func fireballText(list []fireball.Fireball) string {
 			f.Date, number(f.ImpactKt), position(f.Lat, f.Lon), number(f.AltitudeKm), number(f.VelocityKms))
 	}
 	b.WriteString("\nsource: NASA/JPL CNEOS Fireball Data API")
+	return b.String()
+}
+
+func diameter(km *float64) string {
+	switch {
+	case km == nil:
+		return unknown
+	case *km < 1:
+		return strconv.FormatFloat(math.Round(*km*1000), 'f', -1, 64) + " m"
+	}
+	return number(km) + " km"
+}
+
+func approachText(list []asteroid.Approach, total int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d passages", total)
+	if len(list) < total {
+		fmt.Fprintf(&b, ", showing %d; raise limit or narrow the dates for the rest", len(list))
+	}
+	if len(list) > 0 {
+		b.WriteString("\nname | closest (TDB) | distance km | distances to the Moon | speed km/s | diameter | magnitude H")
+	}
+	for _, a := range list {
+		fmt.Fprintf(&b, "\n%s | %s | %.0f | %.2f | %.1f | %s | %s",
+			a.Name, a.Date, a.DistanceKm, a.DistanceLunar, a.SpeedKms, diameter(a.DiameterKm), number(a.Magnitude))
+	}
+	b.WriteString("\nsource: NASA/JPL SBDB Close Approach Data API")
 	return b.String()
 }
 
